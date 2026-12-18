@@ -2,6 +2,7 @@
 #define CHARACTERREPOSITORYMODEL_H
 
 #include <QAbstractListModel>
+#include <QVariantList>
 #include <QString>
 #include <QVector>
 
@@ -28,6 +29,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE QVariantList documents() const;
     Q_INVOKABLE QString pathAt(int row) const;
     Q_INVOKABLE bool removeAt(int row);
 

@@ -1,3 +1,7 @@
+#include <QBuffer>
+#include <QImageReader>
+#include <QDateTime>
+#include <QUuid>
 #include "NotesModel.h"
 #include "Storage.h"
 
@@ -40,11 +44,15 @@ void NotesModel::refresh() {
     endResetModel();
 }
 
-QString NotesModel::loadText(const QString &relativePath) const {
+QVariant NotesModel::loadText(const QString &relativePath) {
     if (relativePath.isEmpty()) return {};
     QFile file(absolutePath(relativePath));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
-    return QString::fromUtf8(file.readAll());
+    if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const auto bytes = file.readAll();
+        if (file.error() == QFileDevice::NoError) return QString::fromUtf8(bytes);
+    }
+    emit operationFailed(tr("Не удалось прочитать заметку"));
+    return {};
 }
 
 bool NotesModel::saveText(const QString &relativePath, const QString &text) {
@@ -54,8 +62,8 @@ bool NotesModel::saveText(const QString &relativePath, const QString &text) {
         emit operationFailed(tr("Не удалось сохранить заметку"));
         return false;
     }
-    file.write(text.toUtf8());
-    if (!file.commit()) {
+    const auto bytes = text.toUtf8();
+    if (file.write(bytes) != bytes.size() || !file.commit()) {
         emit operationFailed(tr("Не удалось атомарно записать заметку"));
         return false;
     }
@@ -82,6 +90,7 @@ bool NotesModel::createNote(const QString &parentPath, const QString &name) {
     }
     file.close();
     refresh();
+    emit noteCreated(QDir(Storage::notesDir()).relativeFilePath(path),safe);
     return true;
 }
 
@@ -121,6 +130,7 @@ bool NotesModel::renameAt(int row, const QString &newName) {
         emit operationFailed(tr("Не удалось переименовать"));
         return false;
     }
+    emit pathChanged(entry.relativePath, QDir(Storage::notesDir()).relativeFilePath(newPath));
     refresh();
     return true;
 }
@@ -159,6 +169,7 @@ bool NotesModel::moveAt(int row, const QString &targetFolder) {
         return false;
     }
 
+    emit pathChanged(entry.relativePath, QDir(Storage::notesDir()).relativeFilePath(destination));
     refresh();
     return true;
 }
@@ -213,13 +224,76 @@ QString NotesModel::sanitizeName(const QString &name) const {
 void NotesModel::scanDirectory(const QString &absoluteDir, const QString &relativeDir,
                                int depth, QVector<Entry> &target) const {
     QDir dir(absoluteDir);
-    for (const QFileInfo &folder : dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+    for (const QFileInfo &folder : dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name)) {
+        if (folder.fileName() == ".assets") continue;
         const QString rel = relativeDir.isEmpty() ? folder.fileName() : relativeDir + "/" + folder.fileName();
         target.push_back({folder.fileName(), rel, true, depth});
         scanDirectory(folder.absoluteFilePath(), rel, depth + 1, target);
     }
-    for (const QFileInfo &note : dir.entryInfoList({"*.md"}, QDir::Files | QDir::Readable, QDir::Name)) {
+    for (const QFileInfo &note : dir.entryInfoList({"*.md"}, QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Name)) {
         const QString rel = relativeDir.isEmpty() ? note.fileName() : relativeDir + "/" + note.fileName();
         target.push_back({note.completeBaseName(), rel, false, depth});
     }
+}
+
+QVariantList NotesModel::documents() const {
+    QVariantList result;
+    for (const auto &entry : m_entries) {
+        if (entry.isFolder) continue;
+        QFile file(absolutePath(entry.relativePath));
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
+        result.append(QVariantMap{{"kind","note"}, {"title",entry.title}, {"key",entry.relativePath},
+                                  {"body",QString::fromUtf8(file.readAll())}});
+    }
+    return result;
+}
+
+QStringList NotesModel::folders() const {
+    QStringList result;
+    for (const auto &entry : m_entries)
+        if (entry.isFolder) result.append(entry.relativePath);
+    return result;
+}
+
+bool NotesModel::capture(const QString &body) {
+    if (body.trimmed().isEmpty()) return false;
+    const auto name = tr("Бой ") + QDateTime::currentDateTime().toString("yyyy-MM-dd HH-mm-ss")
+        + "-" + QUuid::createUuid().toString(QUuid::WithoutBraces).left(6) + ".md";
+    if (!saveText(name,body)) return false;
+    refresh();
+    return true;
+}
+
+QUrl NotesModel::mediaBase() const {
+    return QUrl::fromLocalFile(Storage::notesDir() + "/");
+}
+
+QString NotesModel::attach(const QUrl &url, const QString &note) {
+    if (note.isEmpty() || !QFileInfo(absolutePath(note)).isFile()) return {};
+    const auto source = url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded);
+    QFile file(source);
+    if (!file.open(QFile::ReadOnly)) {
+        emit operationFailed(tr("Изображение недоступно"));
+        return {};
+    }
+    const int limit = 16 * 1024 * 1024;
+    const auto bytes = file.read(limit + 1);
+    QBuffer buffer;
+    buffer.setData(bytes);
+    buffer.open(QIODevice::ReadOnly);
+    const auto type = QImageReader::imageFormat(&buffer).toLower();
+    if (bytes.size() > limit || file.error() != QFileDevice::NoError ||
+        (type != "png" && type != "jpeg" && type != "webp")) {
+        emit operationFailed(tr("Нужен PNG, JPEG или WebP до 16 МБ"));
+        return {};
+    }
+    const auto dir = Storage::notesDir() + "/.assets";
+    const auto name = QUuid::createUuid().toString(QUuid::WithoutBraces) + "." + QString::fromLatin1(type);
+    const auto dest = dir + "/" + name;
+    QSaveFile out(dest);
+    if (!QDir().mkpath(dir) || !out.open(QFile::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit()) {
+        emit operationFailed(tr("Не удалось сохранить изображение"));
+        return {};
+    }
+    return "![Фото](" + QFileInfo(absolutePath(note)).dir().relativeFilePath(dest) + ")";
 }

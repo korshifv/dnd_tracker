@@ -18,7 +18,7 @@ public:
     enum Role {
         IdRole = Qt::UserRole + 1,
         NameRole, HpRole, ArmorClassRole, InitiativeRole,
-        StatusRole, FilePathRole, GroupRole, AvatarColorRole, ActiveRole
+        StatusRole, FilePathRole, GroupRole, AvatarColorRole, ActiveRole, ReferenceRole
     };
     Q_ENUM(Role)
 
@@ -32,6 +32,7 @@ public:
     QString currentTurnName() const;
     bool hasCombatants() const { return !m_items.isEmpty(); }
 
+    Q_INVOKABLE bool addCreatures(const QVariantMap &record, int count);
     Q_INVOKABLE void addBlank(const QString &group = QString());
     Q_INVOKABLE bool addCharacter(const QString &filePath, const QString &group = QString());
     Q_INVOKABLE void removeAt(int row);
@@ -49,8 +50,10 @@ public:
     Q_INVOKABLE void resetCombat();
     Q_INVOKABLE void clearAll();
     Q_INVOKABLE void flush();
+    void refreshCharacter(const QString &filePath);
 
 signals:
+    void characterUpdated();
     void roundChanged();
     void currentTurnChanged();
     void countChanged();
@@ -67,12 +70,15 @@ private:
         QString filePath;
         QString group;
         QString avatarColor;
+        QString referenceId;
     };
 
     QVector<Combatant> m_items;
     int m_round = 1;
     QString m_currentTurnId;
     QTimer m_saveTimer;
+    bool m_dirty = false;
+    bool m_unreadable = false;
 
     void scheduleSave();
     void saveState();
@@ -81,8 +87,8 @@ private:
     bool loadLegacy(const QJsonObject &root);
     QString portableCharacterRef(const QString &filePath) const;
     QString resolveCharacterRef(const QString &ref) const;
-    void syncHpToCharacter(const Combatant &item);
-    void syncArmorClassToCharacter(const Combatant &item);
+    enum class Edit { SetHp, SetArmor, Damage, Heal };
+    void editVitals(int row, Edit edit, int value);
     int indexOfId(const QString &id) const;
     void emitRowChanged(int row, const QList<int> &roles);
 };

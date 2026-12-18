@@ -5,6 +5,9 @@ import DndTracker
 
 Item {
     id: page
+    signal quickNote()
+    signal bestiary()
+    signal reference(string ref)
     signal openCharacter(string filePath)
 
     property var avatarPalette: [
@@ -80,6 +83,8 @@ Item {
             Layout.fillWidth: true
             spacing: 8
             AppButton { text: "+ Боец"; primary: true; onClicked: Initiative.addBlank("") }
+            AppButton { text: "Бестиарий"; onClicked: page.bestiary() }
+            AppButton { text: "Запись"; onClicked: page.quickNote() }
             AppButton { text: "Сортировать"; onClicked: Initiative.sortByInitiative() }
             AppButton { text: "Очистить"; danger: true; enabled: Initiative.hasCombatants; onClicked: confirmClear.open() }
         }
@@ -103,6 +108,7 @@ Item {
                 required property int initiative
                 required property string status
                 required property string filePath
+                required property string referenceId
                 required property string groupName
                 required property string avatarColor
                 required property bool activeTurn
@@ -185,7 +191,7 @@ Item {
                                 from: -999
                                 to: 9999
                                 value: hp
-                                onValueChanged: if (value !== hp) Initiative.setHp(index, value)
+                                onValueModified: if (value !== hp) Initiative.setHp(index, value)
                             }
                         }
 
@@ -198,7 +204,7 @@ Item {
                                 from: 0
                                 to: 99
                                 value: armorClass
-                                onValueChanged: if (value !== armorClass) Initiative.setArmorClass(index, value)
+                                onValueModified: if (value !== armorClass) Initiative.setArmorClass(index, value)
                             }
                         }
 
@@ -211,7 +217,7 @@ Item {
                                 from: -20
                                 to: 99
                                 value: initiative
-                                onValueChanged: if (value !== initiative) Initiative.setInitiative(index, value)
+                                onValueModified: if (value !== initiative) Initiative.setInitiative(index, value)
                             }
                         }
 
@@ -262,9 +268,9 @@ Item {
 
                     AppButton {
                         Layout.fillWidth: true
-                        visible: filePath.length > 0
-                        text: "Открыть чарник"
-                        onClicked: page.openCharacter(filePath)
+                        visible: filePath.length > 0 || !!referenceId
+                        text: referenceId ? "Статблок" : "Открыть чарник"
+                        onClicked: referenceId ? page.reference(referenceId) : page.openCharacter(filePath)
                     }
                 }
 
@@ -325,7 +331,7 @@ Item {
                                 from: -999
                                 to: 9999
                                 value: hp
-                                onValueChanged: if (value !== hp) Initiative.setHp(index, value)
+                                onValueModified: if (value !== hp) Initiative.setHp(index, value)
                             }
                         }
                         ColumnLayout {
@@ -337,7 +343,7 @@ Item {
                                 from: 0
                                 to: 99
                                 value: armorClass
-                                onValueChanged: if (value !== armorClass) Initiative.setArmorClass(index, value)
+                                onValueModified: if (value !== armorClass) Initiative.setArmorClass(index, value)
                             }
                         }
                         ColumnLayout {
@@ -349,7 +355,7 @@ Item {
                                 from: -20
                                 to: 99
                                 value: initiative
-                                onValueChanged: if (value !== initiative) Initiative.setInitiative(index, value)
+                                onValueModified: if (value !== initiative) Initiative.setInitiative(index, value)
                             }
                         }
                         ColumnLayout {
@@ -369,9 +375,9 @@ Item {
                             background: Rectangle { color: Theme.surfaceRaised; radius: Theme.radiusSmall; border.color: activeFocus ? Theme.accent : Theme.border; border.width: activeFocus ? 2 : 1 }
                         }
                         AppButton {
-                            visible: filePath.length > 0
-                            text: "Чарник"
-                            onClicked: page.openCharacter(filePath)
+                            visible: filePath.length > 0 || !!referenceId
+                            text: referenceId ? "Статблок" : "Чарник"
+                            onClicked: referenceId ? page.reference(referenceId) : page.openCharacter(filePath)
                         }
                     }
                 }

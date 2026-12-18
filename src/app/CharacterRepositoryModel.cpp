@@ -89,3 +89,14 @@ CharacterRepositoryModel::Entry CharacterRepositoryModel::readEntry(const QStrin
     entry.initiative = document.getInitiative();
     return entry;
 }
+
+QVariantList CharacterRepositoryModel::documents() const {
+    QVariantList result;
+    for (const auto &entry : m_entries) {
+        result.append(QVariantMap{{"kind","hero"}, {"title",entry.name},
+                                  {"key",QFileInfo(entry.filePath).fileName()},
+                                  {"filePath",entry.filePath}, {"body",entry.charClass},
+                                  {"hp",entry.hp}, {"ac",entry.armorClass}, {"level",entry.level}});
+    }
+    return result;
+}
