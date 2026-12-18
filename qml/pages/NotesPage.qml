@@ -11,12 +11,35 @@ Item {
     property bool previewMode: false
     signal openCharacter(string filePath)
 
+    property string savedText: ""
+    function flushNote() {
+        saveTimer.stop()
+        if (!currentPath.length || savedText === editor.text) return true
+        if (!Notes.saveText(currentPath, editor.text)) return false
+        savedText = editor.text
+        return true
+    }
+
+    Connections {
+        target: Notes
+        function onPathChanged(from, to) {
+            if (page.currentPath === from || page.currentPath.startsWith(from + "/")) {
+                page.currentPath = to + page.currentPath.slice(from.length)
+                page.currentTitle = page.currentPath.split("/").pop().slice(0, -3)
+            }
+            if (page.selectedFolder === from || page.selectedFolder.startsWith(from + "/"))
+                page.selectedFolder = to + page.selectedFolder.slice(from.length)
+        }
+    }
+
     function openNote(path, title) {
-        if (currentPath.length)
-            Notes.saveText(currentPath, editor.text)
+        if (!flushNote()) return
+        const body = Notes.loadText(path)
+        if (typeof body !== "string") return
         currentPath = path
         currentTitle = title
-        editor.text = Notes.loadText(path)
+        savedText = body
+        editor.text = body
         structureDrawer.close()
     }
 
@@ -41,20 +64,7 @@ Item {
     }
 
     function moveEntry(sourceIndex, sourcePath, sourceTitle, sourceIsFolder, targetFolder) {
-        if (page.currentPath.length)
-            Notes.saveText(page.currentPath, editor.text)
-        const containsCurrent = page.currentPath === sourcePath
-                || (sourceIsFolder && page.currentPath.startsWith(sourcePath + "/"))
-        if (!Notes.moveAt(sourceIndex, targetFolder))
-            return
-
-        if (containsCurrent && page.currentTitle.length) {
-            const movedPath = Notes.pathByTitle(page.currentTitle)
-            if (movedPath.length)
-                page.currentPath = movedPath
-        }
-        if (page.selectedFolder === sourcePath || page.selectedFolder.startsWith(sourcePath + "/"))
-            page.selectedFolder = ""
+        if (flushNote()) Notes.moveAt(sourceIndex, targetFolder)
     }
 
     ColumnLayout {
@@ -158,7 +168,7 @@ Item {
                     visible: !page.previewMode && page.currentPath.length > 0
                     enabled: page.currentPath.length > 0
                     placeholderText: "Markdown и [[wiki-ссылки]]"
-                    onTextChanged: if (enabled) saveTimer.restart()
+                    onTextChanged: if (enabled && text !== page.savedText) saveTimer.restart()
                 }
 
                 ScrollView {
@@ -370,9 +380,6 @@ Item {
                             ToolTip.text: "Переименовать"
                             onClicked: {
                                 renameDialog.row = row.index
-                                renameDialog.oldPath = row.relativePath
-                                renameDialog.oldTitle = row.title
-                                renameDialog.folder = row.isFolder
                                 renameName.text = row.title
                                 renameDialog.open()
                             }
@@ -412,7 +419,7 @@ Item {
         id: saveTimer
         interval: 900
         repeat: false
-        onTriggered: if (page.currentPath.length) Notes.saveText(page.currentPath, editor.text)
+        onTriggered: page.flushNote()
     }
 
     Dialog {
@@ -444,26 +451,13 @@ Item {
     Dialog {
         id: renameDialog
         property int row: -1
-        property string oldPath: ""
-        property string oldTitle: ""
-        property bool folder: false
         title: "Переименовать"
         modal: true
         anchors.centerIn: Overlay.overlay
         standardButtons: Dialog.Ok | Dialog.Cancel
         contentItem: TextField { id: renameName; placeholderText: "Новое имя" }
         onAccepted: {
-            if (Notes.renameAt(row, renameName.text)) {
-                if (!folder && page.currentPath === oldPath) {
-                    const newPath = Notes.pathByTitle(renameName.text)
-                    if (newPath.length) {
-                        page.currentPath = newPath
-                        page.currentTitle = renameName.text
-                    }
-                }
-                if (folder && page.selectedFolder === oldPath)
-                    page.selectedFolder = ""
-            }
+            if (page.flushNote()) Notes.renameAt(row, renameName.text)
         }
     }
 
@@ -476,9 +470,13 @@ Item {
         anchors.centerIn: Overlay.overlay
         standardButtons: Dialog.Yes | Dialog.Cancel
         onAccepted: {
-            const wasCurrent = page.currentPath === path
-            Notes.removeAt(row)
+            const wasCurrent = page.currentPath === path || page.currentPath.startsWith(path + "/")
+            if (!Notes.removeAt(row)) return
+            if (page.selectedFolder === path || page.selectedFolder.startsWith(path + "/"))
+                page.selectedFolder = ""
             if (wasCurrent) {
+                saveTimer.stop()
+                page.savedText = ""
                 page.currentPath = ""
                 page.currentTitle = ""
                 editor.text = ""
@@ -487,5 +485,4 @@ Item {
         }
     }
 
-    Component.onDestruction: if (page.currentPath.length) Notes.saveText(page.currentPath, editor.text)
 }

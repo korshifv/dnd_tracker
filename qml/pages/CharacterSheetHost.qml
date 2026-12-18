@@ -23,6 +23,10 @@ Item {
                 : "classic"
     }
 
+    function save() {
+        return normalizedMode() === "classic" ? classicPage.save() : interactivePage.save()
+    }
+
     function switchMode() {
         if (normalizedMode() === "classic") {
             if (!classicPage.save())

@@ -23,18 +23,8 @@ SpinBox {
         readOnly: !control.editable
         validator: control.validator
 
-        function commitValue() {
-            const parsed = control.valueFromText(text, control.locale)
-            const nextValue = Math.max(control.from, Math.min(control.to, parsed))
-            const changed = nextValue !== control.value
-            control.value = nextValue
-            text = control.textFromValue(control.value, control.locale)
-            if (changed)
-                control.valueModified()
-        }
-
-        onAccepted: commitValue()
-        onEditingFinished: commitValue()
+        // SpinBox commits editable TextInput on Enter and focus loss.
+        // Assigning control.value from JS would detach the model binding.
     }
 
     background: Rectangle {

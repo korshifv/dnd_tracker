@@ -10,31 +10,6 @@ Rectangle {
     border.width: 1
     border.color: "#c7bfb2"
 
-    function displayedSpellLine(level, index) {
-        const current = book.spellLine(level, index)
-        if (current.length > 0 || ClassicStore.isSpellLevelEdited(book.filePath, level))
-            return current
-        return ClassicStore.spellLine(book.filePath, level, index)
-    }
-
-    function beginSpellEdit(level) {
-        if (ClassicStore.isSpellLevelEdited(book.filePath, level))
-            return
-
-        // If App.characterDetails could not flatten an LSS custom/rich spell
-        // node, seed the whole level from the original text before applying the
-        // first row edit. That way editing one spell cannot erase its siblings.
-        const fallback = ClassicStore.spellText(book.filePath, level)
-        if (String(book.spellTexts[level] || "").trim().length === 0 && fallback.length > 0) {
-            let copy = JSON.parse(JSON.stringify(book.spellTexts || []))
-            while (copy.length < 10)
-                copy.push("")
-            copy[level] = fallback
-            book.spellTexts = copy
-        }
-        ClassicStore.markSpellEdited(book.filePath, level)
-    }
-
     component PaperField: Item {
         id: field
         property string label: ""
@@ -205,7 +180,7 @@ Rectangle {
                     x: block.level > 0 ? 20 : 0
                     width: parent.width - (block.level > 0 ? 20 : 0)
                     height: parent.height
-                    text: sheet.displayedSpellLine(block.level, index)
+                    text: book.spellLine(block.level, index)
                     color: book.inkColor
                     font.pixelSize: 10
                     verticalAlignment: Text.AlignVCenter
@@ -222,7 +197,6 @@ Rectangle {
                         }
                     }
                     onTextEdited: {
-                        sheet.beginSpellEdit(block.level)
                         book.setSpellLine(block.level, index, text)
                     }
                 }

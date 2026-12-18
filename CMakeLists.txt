@@ -37,8 +37,8 @@ qt_add_executable(dnd_tracker
     src/app/AppController.h
     src/app/CharacterRepositoryModel.cpp
     src/app/CharacterRepositoryModel.h
-    src/app/ClassicSheetStore.cpp
-    src/app/ClassicSheetStore.h
+    src/app/SheetCodec.cpp
+    src/app/SheetCodec.h
     src/app/InitiativeModel.cpp
     src/app/InitiativeModel.h
     src/app/NotesModel.cpp
@@ -111,12 +111,17 @@ if(BUILD_TESTING AND NOT ANDROID)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     qt_add_executable(dnd_tracker_tests
         tests/CoreTests.cpp
+        src/app/SheetCodec.cpp
+        src/app/SheetCodec.h
+        src/app/InitiativeModel.cpp
+        src/app/InitiativeModel.h
         src/core/CharacterDocument.cpp
         src/core/CharacterDocument.h
         src/core/JsonUtils.cpp
         src/core/JsonUtils.h
     )
     target_include_directories(dnd_tracker_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/app
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core
     )
     target_link_libraries(dnd_tracker_tests PRIVATE

@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import DndTracker
 
 Item {
-    id: book
+    id: sheetHost
     required property string filePath
     signal backRequested()
     signal modeSwitchRequested()
@@ -102,7 +102,7 @@ Item {
 
     function reload() {
         const d = App.characterDetails(filePath)
-        const e = ClassicStore.load(filePath)
+        const e = d.classic || {}
         details = d
 
         nameValue = d.name || ""
@@ -168,9 +168,38 @@ Item {
         additionalFeaturesValue = e.additionalFeatures || ""
         treasureValue = e.treasure || ""
         preparedSpells = clone(e.preparedSpells, [[],[],[],[],[],[],[],[],[],[]])
+        loadedValues = clone(snapshot())
     }
 
-    function save() {
+    property var loadedValues: ({})
+
+    function writeChanges(values) {
+        if (!details.filePath) return false
+        const edits = {}
+        for (const key of Object.keys(values)) {
+            if (JSON.stringify(values[key]) !== JSON.stringify(loadedValues[key]))
+                edits[key] = values[key]
+        }
+        if (edits.classic !== undefined) {
+            const extra = {}
+            for (const key of Object.keys(values.classic)) {
+                if (JSON.stringify(values.classic[key]) !== JSON.stringify(loadedValues.classic[key]))
+                    extra[key] = values.classic[key]
+            }
+            edits.classic = extra
+        }
+        if (Object.keys(edits).length === 0) return true
+        if (!App.saveCharacterBasics(filePath, edits)) return false
+        // New rows receive stable IDs on disk. Keep them for the next edit.
+        if (edits.weapons !== undefined) {
+            weapons = clone(App.characterDetails(filePath).weapons || [])
+            values.weapons = weapons
+        }
+        loadedValues = clone(values)
+        return true
+    }
+
+    function snapshot() {
         const baseValues = {
             name: nameValue,
             playerName: playerValue,
@@ -237,8 +266,14 @@ Item {
             treasure: treasureValue,
             preparedSpells: preparedSpells
         }
-        const ok = App.saveCharacterBasics(filePath, baseValues)
-                && ClassicStore.save(filePath, extraValues)
+        baseValues.classic = extraValues
+        return baseValues
+    }
+
+    function save() {
+        forceActiveFocus()
+        const values = snapshot()
+        const ok = writeChanges(values)
         if (ok) {
             saveState.text = "Сохранено ✓"
             saveState.opacity = 1
@@ -417,7 +452,7 @@ Item {
     function setSpellExpendedCount(level, count) {
         let all = clone(expendedSlots, [[],[],[],[],[],[],[],[],[],[]])
         while (all.length < 10) all.push([])
-        const total = Math.max(spellSlotCount(level), count)
+        const total = spellSlotCount(level)
         let flags = []
         for (let i = 0; i < total; ++i) flags.push(i < count)
         all[level] = flags
@@ -435,8 +470,8 @@ Item {
         manualZoom = false
         zoom = fitScale
     }
-    function previousPage() { currentPage = (currentPage + 2) % 3; sheetFlick.contentX = 0; sheetFlick.contentY = 0 }
-    function nextPage() { currentPage = (currentPage + 1) % 3; sheetFlick.contentX = 0; sheetFlick.contentY = 0 }
+    function previousPage() { forceActiveFocus(); currentPage = (currentPage + 2) % 3; sheetFlick.contentX = 0; sheetFlick.contentY = 0 }
+    function nextPage() { forceActiveFocus(); currentPage = (currentPage + 1) % 3; sheetFlick.contentX = 0; sheetFlick.contentY = 0 }
 
     onFitScaleChanged: if (!manualZoom) zoom = fitScale
     Component.onCompleted: reload()
@@ -464,10 +499,10 @@ Item {
                 spacing: 8
 
                 AppButton {
-                    text: "← Назад"
+                    text: sheetHost.width < 500 ? "←" : "← Назад"
+                    Accessible.name: "Назад"
                     onClicked: {
-                        book.save()
-                        book.backRequested()
+                        if (sheetHost.save()) sheetHost.backRequested()
                     }
                 }
                 ColumnLayout {
@@ -475,35 +510,37 @@ Item {
                     spacing: 0
                     Label {
                         Layout.fillWidth: true
-                        text: book.nameValue.length ? book.nameValue : "Персонаж"
+                        text: sheetHost.nameValue.length ? sheetHost.nameValue : "Персонаж"
                         color: Theme.text
                         font.pixelSize: 18
                         font.weight: Font.Bold
                         elide: Text.ElideRight
                     }
                     Label {
-                        text: "Классический вид · " + book.pageTitles[book.currentPage]
+                        visible: sheetHost.width >= 620
+                        text: "Классический вид · " + sheetHost.pageTitles[sheetHost.currentPage]
                         color: Theme.textMuted
                         font.pixelSize: 11
                     }
                 }
                 Label {
                     id: saveState
+                    visible: opacity > 0 && sheetHost.width >= 620
                     color: saveState.text.indexOf("Ошибка") === 0 ? Theme.danger : Theme.success
                     opacity: 0
                     Behavior on opacity { NumberAnimation { duration: 140 } }
                 }
                 AppButton {
-                    text: book.width < 620 ? "Интерактив" : "Интерактивный вид"
+                    text: sheetHost.width < 620 ? "Интерактив" : "Интерактивный вид"
                     implicitWidth: implicitContentWidth + 28
-                    onClicked: book.modeSwitchRequested()
+                    onClicked: sheetHost.modeSwitchRequested()
                     ToolTip.visible: hovered
                     ToolTip.text: "Переключить в интерактивный лист"
                 }
                 AppButton {
                     text: "Сохранить"
                     primary: true
-                    onClicked: book.save()
+                    onClicked: sheetHost.save()
                 }
             }
         }
@@ -521,38 +558,38 @@ Item {
                 anchors.rightMargin: 10
                 spacing: 6
 
-                AppButton { text: "‹"; implicitWidth: 42; onClicked: book.previousPage() }
+                AppButton { text: "‹"; implicitWidth: 42; onClicked: sheetHost.previousPage() }
                 Label {
                     Layout.fillWidth: true
-                    text: "Лист " + (book.currentPage + 1) + "/3 · " + book.pageTitles[book.currentPage]
+                    text: "Лист " + (sheetHost.currentPage + 1) + "/3 · " + sheetHost.pageTitles[sheetHost.currentPage]
                     color: Theme.textMuted
                     elide: Text.ElideRight
                 }
-                AppButton { text: "›"; implicitWidth: 42; onClicked: book.nextPage() }
+                AppButton { text: "›"; implicitWidth: 42; onClicked: sheetHost.nextPage() }
 
-                AppButton { text: "−"; implicitWidth: 42; onClicked: book.changeZoom(-0.1) }
+                AppButton { text: "−"; implicitWidth: 42; onClicked: sheetHost.changeZoom(-0.1) }
 
                 Slider {
                     id: zoomSlider
-                    visible: book.width >= 760
-                    Layout.preferredWidth: visible ? Math.min(220, Math.max(130, book.width * 0.18)) : 0
+                    visible: sheetHost.width >= 760
+                    Layout.preferredWidth: visible ? Math.min(220, Math.max(130, sheetHost.width * 0.18)) : 0
                     from: 0.28
                     to: 1.8
                     stepSize: 0.01
-                    value: book.zoom
-                    onMoved: book.setZoom(value)
+                    value: sheetHost.zoom
+                    onMoved: sheetHost.setZoom(value)
                     ToolTip.visible: hovered || pressed
                     ToolTip.text: "Масштаб " + Math.round(value * 100) + "%"
                 }
 
                 AppButton {
-                    text: Math.round(book.zoom * 100) + "%"
+                    text: Math.round(sheetHost.zoom * 100) + "%"
                     implicitWidth: 68
-                    onClicked: book.fitToWidth()
+                    onClicked: sheetHost.fitToWidth()
                     ToolTip.visible: hovered
                     ToolTip.text: "Подогнать лист по ширине"
                 }
-                AppButton { text: "+"; implicitWidth: 42; onClicked: book.changeZoom(0.1) }
+                AppButton { text: "+"; implicitWidth: 42; onClicked: sheetHost.changeZoom(0.1) }
             }
         }
 
@@ -569,22 +606,22 @@ Item {
 
             Item {
                 id: paperHost
-                width: Math.max(sheetFlick.width, book.sheetWidth * book.zoom + 24)
-                height: book.sheetHeight * book.zoom + 24
+                width: Math.max(sheetFlick.width, sheetHost.sheetWidth * sheetHost.zoom + 24)
+                height: sheetHost.sheetHeight * sheetHost.zoom + 24
 
                 Item {
                     id: scaledSheet
-                    x: Math.max(12, (paperHost.width - book.sheetWidth * book.zoom) / 2)
+                    x: Math.max(12, (paperHost.width - sheetHost.sheetWidth * sheetHost.zoom) / 2)
                     y: 12
-                    width: book.sheetWidth
-                    height: book.sheetHeight
-                    scale: book.zoom
+                    width: sheetHost.sheetWidth
+                    height: sheetHost.sheetHeight
+                    scale: sheetHost.zoom
                     transformOrigin: Item.TopLeft
 
                     Loader {
                         anchors.fill: parent
-                        sourceComponent: book.currentPage === 0 ? pageOneComponent
-                                       : book.currentPage === 1 ? pageTwoComponent
+                        sourceComponent: sheetHost.currentPage === 0 ? pageOneComponent
+                                       : sheetHost.currentPage === 1 ? pageTwoComponent
                                        : pageThreeComponent
                     }
                 }
@@ -592,7 +629,7 @@ Item {
         }
     }
 
-    Component { id: pageOneComponent; ClassicSheetPageOne { book: book } }
-    Component { id: pageTwoComponent; ClassicSheetPageTwo { book: book } }
-    Component { id: pageThreeComponent; ClassicSheetPageThree { book: book } }
+    Component { id: pageOneComponent; ClassicSheetPageOne { book: sheetHost } }
+    Component { id: pageTwoComponent; ClassicSheetPageTwo { book: sheetHost } }
+    Component { id: pageThreeComponent; ClassicSheetPageThree { book: sheetHost } }
 }

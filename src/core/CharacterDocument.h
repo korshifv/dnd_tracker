@@ -17,6 +17,7 @@ public:
     
     // Сохранение изменений в файл
     bool save();
+    bool loadBytes(const QByteArray &bytes, const QString &filePath);
     
     // Геттеры/сеттеры для базовых свойств
     QString getFilePath() const;

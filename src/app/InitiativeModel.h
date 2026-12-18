@@ -51,6 +51,7 @@ public:
     Q_INVOKABLE void flush();
 
 signals:
+    void characterUpdated();
     void roundChanged();
     void currentTurnChanged();
     void countChanged();
@@ -73,6 +74,8 @@ private:
     int m_round = 1;
     QString m_currentTurnId;
     QTimer m_saveTimer;
+    bool m_dirty = false;
+    bool m_unreadable = false;
 
     void scheduleSave();
     void saveState();
@@ -81,8 +84,8 @@ private:
     bool loadLegacy(const QJsonObject &root);
     QString portableCharacterRef(const QString &filePath) const;
     QString resolveCharacterRef(const QString &ref) const;
-    void syncHpToCharacter(const Combatant &item);
-    void syncArmorClassToCharacter(const Combatant &item);
+    enum class Edit { SetHp, SetArmor, Damage, Heal };
+    void editVitals(int row, Edit edit, int value);
     int indexOfId(const QString &id) const;
     void emitRowChanged(int row, const QList<int> &roles);
 };

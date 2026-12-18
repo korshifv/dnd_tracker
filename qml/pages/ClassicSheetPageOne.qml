@@ -400,12 +400,15 @@ Rectangle {
             Text { x: 151; y: 7; text: "БОНУС"; color: book.faintInk; font.pixelSize: 8 }
             Text { x: 204; y: 7; text: "УРОН / ТИП"; color: book.faintInk; font.pixelSize: 8 }
 
-            Repeater {
-                model: 3
+            ListView {
+                x: 8; y: 24; width: 270; height: 135
+                clip: true
+                model: Math.max(3, book.weapons.length)
+                ScrollBar.vertical: ScrollBar {}
                 delegate: Item {
                     required property int index
                     property var weapon: book.weaponAt(index)
-                    x: 8; y: 24 + index * 45; width: 270; height: 39
+                    width: 270; height: 45
                     TextField {
                         x: 0; y: 0; width: 137; height: 35
                         text: weapon.name || ""
@@ -414,7 +417,7 @@ Rectangle {
                     }
                     Text {
                         x: 143; y: 8; width: 48
-                        text: book.signed(book.weaponHit(weapon))
+                        text: weapon.name ? book.signed(book.weaponHit(weapon)) : ""
                         color: book.inkColor; font.pixelSize: 12; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter
                     }
                     TextField {
