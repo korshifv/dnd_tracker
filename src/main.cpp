@@ -1,4 +1,5 @@
 #include "AppController.h"
+#include "CampaignStore.h"
 #include "CharacterRepositoryModel.h"
 #include "InitiativeModel.h"
 #include "NotesModel.h"
@@ -34,7 +35,9 @@ int main(int argc, char *argv[]) {
     NotesModel notes;
     AppController controller(&characters, &initiative, &notes);
 
+    CampaignStore vault;
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("Vault", &vault);
     engine.rootContext()->setContextProperty("App", &controller);
     engine.rootContext()->setContextProperty("Characters", &characters);
     engine.rootContext()->setContextProperty("Initiative", &initiative);

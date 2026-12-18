@@ -6,6 +6,7 @@ import DndTracker
 
 Item {
     id: page
+    signal openInventory(string path)
     signal openCharacter(string filePath)
 
     ColumnLayout {
@@ -62,7 +63,7 @@ Item {
             cellWidth: width < 700
                        ? width
                        : width / Math.max(1, Math.floor(width / 360))
-            cellHeight: width < 700 ? 236 : 198
+            cellHeight: width < 700 ? 266 : 254
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
 
@@ -144,6 +145,10 @@ Item {
                             AppButton {
                                 text: "В бой"
                                 onClicked: Initiative.addCharacter(filePath, "")
+                            }
+                            AppButton {
+                                text: "Вещи"
+                                onClicked: page.openInventory(filePath)
                             }
                             AppButton {
                                 text: "Удалить"

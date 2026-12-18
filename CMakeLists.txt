@@ -23,9 +23,7 @@ set_source_files_properties(qml/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
 )
 
-qt_add_executable(dnd_tracker
-    src/main.cpp
-
+set(tracker_sources
     src/core/CharacterDocument.cpp
     src/core/CharacterDocument.h
     src/core/JsonUtils.cpp
@@ -39,17 +37,28 @@ qt_add_executable(dnd_tracker
     src/app/CharacterRepositoryModel.h
     src/app/SheetCodec.cpp
     src/app/SheetCodec.h
+    src/app/CampaignStore.cpp
+    src/app/CampaignStore.h
     src/app/InitiativeModel.cpp
     src/app/InitiativeModel.h
     src/app/NotesModel.cpp
     src/app/NotesModel.h
 )
 
-qt_add_qml_module(dnd_tracker
-    URI DndTracker
-    VERSION 1.0
-    QML_FILES
+qt_add_executable(dnd_tracker src/main.cpp ${tracker_sources})
+set(tracker_qml
         qml/Main.qml
+        qml/components/EntryList.qml
+        qml/components/Field.qml
+        qml/components/Panel.qml
+        qml/pages/Campaign.qml
+        qml/pages/CatalogPage.qml
+        qml/pages/Domain.js
+        qml/pages/InventoryPage.qml
+        qml/pages/ItemEditor.qml
+        qml/pages/RecordCard.qml
+        qml/pages/RecordEditor.qml
+        qml/pages/Starter.js
         qml/Theme.qml
         qml/components/AppButton.qml
         qml/components/LabeledField.qml
@@ -67,6 +76,8 @@ qt_add_qml_module(dnd_tracker
         qml/pages/ClassicSheetPageThree.qml
         qml/pages/NotesPage.qml
 )
+
+qt_add_qml_module(dnd_tracker URI DndTracker VERSION 1.0 QML_FILES ${tracker_qml})
 
 target_include_directories(dnd_tracker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
@@ -109,10 +120,38 @@ endif()
 
 if(BUILD_TESTING AND NOT ANDROID)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
+    # Exercise the same source list with real context objects in an isolated profile.
+    set(fixture "${CMAKE_CURRENT_BINARY_DIR}/fixtures")
+    set(qmldir "module DndTracker\n")
+    foreach(source IN LISTS tracker_qml)
+        configure_file("${source}" "${fixture}/DndTracker/${source}" COPYONLY)
+        if(source MATCHES "[.]qml$")
+            get_filename_component(component "${source}" NAME_WE)
+            if(component STREQUAL "Theme")
+                string(APPEND qmldir "singleton ")
+            endif()
+            string(APPEND qmldir "${component} 1.0 ${source}\n")
+        endif()
+    endforeach()
+    file(WRITE "${fixture}/DndTracker/qmldir" "${qmldir}")
+    configure_file(tests/Smoke.qml "${fixture}/Smoke.qml" COPYONLY)
+    qt_add_executable(dnd_tracker_ui_tests tests/UiTests.cpp ${tracker_sources})
+    target_include_directories(dnd_tracker_ui_tests PRIVATE src/app src/core)
+    target_link_libraries(dnd_tracker_ui_tests PRIVATE Qt6::Test Qt6::Quick Qt6::QuickControls2)
+    set_target_properties(dnd_tracker_ui_tests PROPERTIES WIN32_EXECUTABLE FALSE)
+    add_test(NAME interface.campaign COMMAND dnd_tracker_ui_tests -o -,txt)
+    set_tests_properties(interface.campaign PROPERTIES WORKING_DIRECTORY "${fixture}"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1")
+    find_program(TRACKER_NODE NAMES node nodejs)
+    if(TRACKER_NODE)
+        add_test(NAME domain.inventory COMMAND "${TRACKER_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/DomainTests.cjs")
+    endif()
     qt_add_executable(dnd_tracker_tests
         tests/CoreTests.cpp
         src/app/SheetCodec.cpp
         src/app/SheetCodec.h
+        src/app/CampaignStore.cpp
+        src/app/CampaignStore.h
         src/app/InitiativeModel.cpp
         src/app/InitiativeModel.h
         src/core/CharacterDocument.cpp

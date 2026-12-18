@@ -5,6 +5,9 @@ import DndTracker
 
 Item {
     id: page
+    signal quickNote()
+    signal bestiary()
+    signal reference(string ref)
     signal openCharacter(string filePath)
 
     property var avatarPalette: [
@@ -80,6 +83,8 @@ Item {
             Layout.fillWidth: true
             spacing: 8
             AppButton { text: "+ Боец"; primary: true; onClicked: Initiative.addBlank("") }
+            AppButton { text: "Бестиарий"; onClicked: page.bestiary() }
+            AppButton { text: "Запись"; onClicked: page.quickNote() }
             AppButton { text: "Сортировать"; onClicked: Initiative.sortByInitiative() }
             AppButton { text: "Очистить"; danger: true; enabled: Initiative.hasCombatants; onClicked: confirmClear.open() }
         }
@@ -103,6 +108,7 @@ Item {
                 required property int initiative
                 required property string status
                 required property string filePath
+                required property string referenceId
                 required property string groupName
                 required property string avatarColor
                 required property bool activeTurn
@@ -262,9 +268,9 @@ Item {
 
                     AppButton {
                         Layout.fillWidth: true
-                        visible: filePath.length > 0
-                        text: "Открыть чарник"
-                        onClicked: page.openCharacter(filePath)
+                        visible: filePath.length > 0 || !!referenceId
+                        text: referenceId ? "Статблок" : "Открыть чарник"
+                        onClicked: referenceId ? page.reference(referenceId) : page.openCharacter(filePath)
                     }
                 }
 
@@ -369,9 +375,9 @@ Item {
                             background: Rectangle { color: Theme.surfaceRaised; radius: Theme.radiusSmall; border.color: activeFocus ? Theme.accent : Theme.border; border.width: activeFocus ? 2 : 1 }
                         }
                         AppButton {
-                            visible: filePath.length > 0
-                            text: "Чарник"
-                            onClicked: page.openCharacter(filePath)
+                            visible: filePath.length > 0 || !!referenceId
+                            text: referenceId ? "Статблок" : "Чарник"
+                            onClicked: referenceId ? page.reference(referenceId) : page.openCharacter(filePath)
                         }
                     }
                 }

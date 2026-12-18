@@ -2,6 +2,7 @@
 #define NOTESMODEL_H
 
 #include <QAbstractListModel>
+#include <QVariantList>
 #include <QVector>
 
 class NotesModel : public QAbstractListModel {
@@ -17,8 +18,11 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE QVariantList documents() const;
+    Q_INVOKABLE QStringList folders() const;
     Q_INVOKABLE QVariant loadText(const QString &relativePath);
     Q_INVOKABLE bool saveText(const QString &relativePath, const QString &text);
+    Q_INVOKABLE bool capture(const QString &body);
     Q_INVOKABLE bool createNote(const QString &parentPath, const QString &name);
     Q_INVOKABLE bool createFolder(const QString &parentPath, const QString &name);
     Q_INVOKABLE bool renameAt(int row, const QString &newName);
@@ -27,6 +31,7 @@ public:
     Q_INVOKABLE QString pathByTitle(const QString &title) const;
 
 signals:
+    void noteCreated(const QString &path, const QString &title);
     void pathChanged(const QString &from, const QString &to);
     void operationFailed(const QString &message);
 

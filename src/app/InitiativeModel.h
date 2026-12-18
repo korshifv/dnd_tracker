@@ -18,7 +18,7 @@ public:
     enum Role {
         IdRole = Qt::UserRole + 1,
         NameRole, HpRole, ArmorClassRole, InitiativeRole,
-        StatusRole, FilePathRole, GroupRole, AvatarColorRole, ActiveRole
+        StatusRole, FilePathRole, GroupRole, AvatarColorRole, ActiveRole, ReferenceRole
     };
     Q_ENUM(Role)
 
@@ -32,6 +32,7 @@ public:
     QString currentTurnName() const;
     bool hasCombatants() const { return !m_items.isEmpty(); }
 
+    Q_INVOKABLE bool addCreatures(const QVariantMap &record, int count);
     Q_INVOKABLE void addBlank(const QString &group = QString());
     Q_INVOKABLE bool addCharacter(const QString &filePath, const QString &group = QString());
     Q_INVOKABLE void removeAt(int row);
@@ -69,6 +70,7 @@ private:
         QString filePath;
         QString group;
         QString avatarColor;
+        QString referenceId;
     };
 
     QVector<Combatant> m_items;

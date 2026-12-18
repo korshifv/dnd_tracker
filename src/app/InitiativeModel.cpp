@@ -66,6 +66,7 @@ QVariant InitiativeModel::data(const QModelIndex &index, int role) const {
         return item.group;
     case AvatarColorRole:
         return item.avatarColor;
+    case ReferenceRole: return item.referenceId;
     case ActiveRole:
         return !m_currentTurnId.isEmpty() && item.id == m_currentTurnId;
     default:
@@ -85,12 +86,46 @@ QHash<int, QByteArray> InitiativeModel::roleNames() const {
         {GroupRole, "groupName"},
         {AvatarColorRole, "avatarColor"},
         {ActiveRole, "activeTurn"},
+        {ReferenceRole, "referenceId"},
     };
 }
 
 QString InitiativeModel::currentTurnName() const {
     const int index = indexOfId(m_currentTurnId);
     return index >= 0 ? m_items.at(index).name : QString();
+}
+
+bool InitiativeModel::addCreatures(const QVariantMap &record, int count) {
+    const auto title = record.value("title").toString().trimmed();
+    const auto ref = record.value("id").toString();
+    const int hp = record.value("hp").toInt();
+    const int ac = record.value("ac").toInt();
+    const int bonus = record.value("bonus").toInt();
+    if (count < 1 || count > 30 || title.isEmpty() || ref.isEmpty() || record.value("kind").toString() != "beast"
+        || hp < 1 || hp > 9999 || ac < 0 || ac > 99 || bonus < -50 || bonus > 50) return false;
+
+    const int start = m_items.size();
+    beginInsertRows(QModelIndex(), start, start + count - 1);
+    int number = 1;
+    for (int i = 0; i < count; ++i) {
+        Combatant item;
+        item.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        item.referenceId = ref;
+        do {
+            item.name = title + " " + QString::number(number++);
+        } while (std::any_of(m_items.cbegin(),m_items.cend(),
+            [&](const Combatant &other) { return item.name == other.name; }));
+        item.hp = hp;
+        item.armorClass = ac;
+        item.initiative = QRandomGenerator::global()->bounded(1,21) + bonus;
+        item.group = tr("Противники");
+        item.avatarColor = "#e78284";
+        m_items.append(item);
+    }
+    endInsertRows();
+    emit countChanged();
+    scheduleSave();
+    return true;
 }
 
 void InitiativeModel::addBlank(const QString &group) {
@@ -335,6 +370,7 @@ void InitiativeModel::saveState() {
         obj["characterRef"] = portableCharacterRef(item.filePath);
         obj["group"] = item.group;
         obj["avatarColor"] = item.avatarColor;
+        if (!item.referenceId.isEmpty()) obj["referenceId"] = item.referenceId;
         combatants.append(obj);
     }
     root["combatants"] = combatants;
@@ -406,6 +442,7 @@ bool InitiativeModel::loadV2(const QJsonObject &root) {
         }
         item.group = obj.value("group").toString(tr("Основная группа"));
         item.avatarColor = obj.value("avatarColor").toString();
+        item.referenceId = obj.value("referenceId").toString();
         if (item.avatarColor.isEmpty())
             item.avatarColor = randomPastel();
         m_items.push_back(item);

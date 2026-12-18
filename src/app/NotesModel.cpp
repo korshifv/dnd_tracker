@@ -1,3 +1,5 @@
+#include <QDateTime>
+#include <QUuid>
 #include "NotesModel.h"
 #include "Storage.h"
 
@@ -58,8 +60,8 @@ bool NotesModel::saveText(const QString &relativePath, const QString &text) {
         emit operationFailed(tr("Не удалось сохранить заметку"));
         return false;
     }
-    file.write(text.toUtf8());
-    if (!file.commit()) {
+    const auto bytes = text.toUtf8();
+    if (file.write(bytes) != bytes.size() || !file.commit()) {
         emit operationFailed(tr("Не удалось атомарно записать заметку"));
         return false;
     }
@@ -86,6 +88,7 @@ bool NotesModel::createNote(const QString &parentPath, const QString &name) {
     }
     file.close();
     refresh();
+    emit noteCreated(QDir(Storage::notesDir()).relativeFilePath(path),safe);
     return true;
 }
 
@@ -219,13 +222,41 @@ QString NotesModel::sanitizeName(const QString &name) const {
 void NotesModel::scanDirectory(const QString &absoluteDir, const QString &relativeDir,
                                int depth, QVector<Entry> &target) const {
     QDir dir(absoluteDir);
-    for (const QFileInfo &folder : dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+    for (const QFileInfo &folder : dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name)) {
         const QString rel = relativeDir.isEmpty() ? folder.fileName() : relativeDir + "/" + folder.fileName();
         target.push_back({folder.fileName(), rel, true, depth});
         scanDirectory(folder.absoluteFilePath(), rel, depth + 1, target);
     }
-    for (const QFileInfo &note : dir.entryInfoList({"*.md"}, QDir::Files | QDir::Readable, QDir::Name)) {
+    for (const QFileInfo &note : dir.entryInfoList({"*.md"}, QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Name)) {
         const QString rel = relativeDir.isEmpty() ? note.fileName() : relativeDir + "/" + note.fileName();
         target.push_back({note.completeBaseName(), rel, false, depth});
     }
+}
+
+QVariantList NotesModel::documents() const {
+    QVariantList result;
+    for (const auto &entry : m_entries) {
+        if (entry.isFolder) continue;
+        QFile file(absolutePath(entry.relativePath));
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
+        result.append(QVariantMap{{"kind","note"}, {"title",entry.title}, {"key",entry.relativePath},
+                                  {"body",QString::fromUtf8(file.readAll())}});
+    }
+    return result;
+}
+
+QStringList NotesModel::folders() const {
+    QStringList result;
+    for (const auto &entry : m_entries)
+        if (entry.isFolder) result.append(entry.relativePath);
+    return result;
+}
+
+bool NotesModel::capture(const QString &body) {
+    if (body.trimmed().isEmpty()) return false;
+    const auto name = tr("Бой ") + QDateTime::currentDateTime().toString("yyyy-MM-dd HH-mm-ss")
+        + "-" + QUuid::createUuid().toString(QUuid::WithoutBraces).left(6) + ".md";
+    if (!saveText(name,body)) return false;
+    refresh();
+    return true;
 }
