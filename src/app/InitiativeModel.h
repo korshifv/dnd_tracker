@@ -49,6 +49,7 @@ public:
     Q_INVOKABLE void resetCombat();
     Q_INVOKABLE void clearAll();
     Q_INVOKABLE void flush();
+    void refreshCharacter(const QString &filePath);
 
 signals:
     void characterUpdated();
