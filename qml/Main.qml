@@ -131,8 +131,12 @@ ApplicationWindow {
             }
             EntryList {
                 desk: campaign
-                model: D.search(campaign.all,searchInput.text)
-                onPicked: row => { lookup.close(); campaign.inspect(row) }
+                model: D.search(campaign.searchIndex,searchInput.text)
+                onPicked: row => {
+                    lookup.close()
+                    if (row.kind === "owned") campaign.give(D.unique(campaign.state.inventory,row.id),row.owner)
+                    else campaign.inspect(row)
+                }
             }
         }
     }

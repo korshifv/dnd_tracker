@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtCore
+import QtQuick.Dialogs as FileDialogs
 import DndTracker
 import "Domain.js" as D
 
@@ -10,6 +11,7 @@ Item {
     required property var desk
     property string currentPath: ""
     property string selectedFolder: ""
+    property string original: ""
     property string savedText: ""
     property bool previewMode: false
     property var tabs: []
@@ -19,21 +21,29 @@ Item {
     readonly property var active: desk.files.find(x => x.kind === "note" && x.key === currentPath)
     readonly property bool dirty: currentPath && savedText !== editor.text
     readonly property string currentTitle: titleFor(currentPath)
-    readonly property var outgoing: D.links(desk.all,editor.text)
+    readonly property var outgoing: D.links(desk.all,dirty ? D.pin(desk.all,editor.text,original) : original)
     readonly property var incoming: active ? D.backlinks(desk.all,active.id) : []
     readonly property var results: D.search(desk.files.filter(x => x.kind === "note"),filter.text)
     property bool pinnedOnly: false
     readonly property var pending: editor.text.slice(0,editor.cursorPosition).match(/\[\[([^\]\n|]*)$/)
     readonly property var matches: pending ? D.search(desk.all.filter(x => x.id !== (page.active || {}).id),pending[1]).slice(0,12) : []
     Settings { id: preferences; category: "notebook"; property string stars: "[]" }
-    readonly property var stars: JSON.parse(preferences.stars)
+    readonly property var stars: {
+        try {
+            const ids = JSON.parse(preferences.stars)
+            if (Array.isArray(ids)) return ids
+        } catch(e) { }
+        return []
+    }
     function titleFor(path) { return path.split("/").pop().replace(/\.md$/i,"") }
     function flushNote() {
         saveTimer.stop()
         if (!dirty) return true
-        if (!Notes.saveText(currentPath,editor.text)) return false
+        const encoded = D.pin(desk.all,editor.text,original)
+        if (!Notes.saveText(currentPath,encoded)) return false
+        original = encoded
         savedText = editor.text
-        desk.noteChanged(currentPath,savedText)
+        desk.noteChanged(currentPath,encoded)
         return true
     }
     function openNote(path,title) {
@@ -43,9 +53,10 @@ Item {
         if (typeof body !== "string") return false
         currentPath = path
         selectedFolder = path.slice(0,Math.max(0,path.lastIndexOf("/")))
-        savedText = body
-        editor.text = body
-        editor.cursorPosition = Math.min(body.length,positions[path] || 0)
+        original = body
+        savedText = D.readable(desk.all,body)
+        editor.text = savedText
+        editor.cursorPosition = Math.min(savedText.length,positions[path] || 0)
         if (tabs.indexOf(path) < 0) tabs = tabs.concat([path])
         previewMode = false
         treeDrawer.close()
@@ -75,7 +86,7 @@ Item {
         const start = editor.cursorPosition-pending[0].length
         const end = editor.cursorPosition + (editor.text.slice(editor.cursorPosition).startsWith("]]") ? 2 : 0)
         editor.remove(start,end)
-        editor.insert(start,D.tag(row))
+        editor.insert(start,D.readable(desk.all,D.tag(row)))
         editor.forceActiveFocus()
     }
     function moveEntry(index,folder) {
@@ -222,7 +233,8 @@ Item {
                     lineHeight: 1.3
                     wrapMode: Text.Wrap
                     textFormat: Text.MarkdownText
-                    text: D.render(page.desk.all,editor.text)
+                    baseUrl: Notes.mediaBase()
+                    text: D.display(page.desk.all,page.dirty ? D.pin(page.desk.all,editor.text,page.original) : page.original,width-22)
                     onLinkActivated: link => page.desk.follow(link)
                 }
             }
@@ -247,20 +259,33 @@ Item {
                 orientation: ListView.Horizontal
                 spacing: 4
                 clip: true
-                model: ["[[","B","I","H","☑","↶","↷","•","❝"]
+                model: ["[[","B","I","H","☑","↶","↷","•","❝","Фото"]
                 delegate: AppButton {
                     required property int index
                     required property string modelData
-                    implicitWidth: 44
+                    implicitWidth: index === 9 ? 74 : 44
                     text: modelData
                     focusPolicy: Qt.NoFocus
                     onClicked: {
-                        if (index === 5) editor.undo()
+                        if (index === 9) picker.open()
+                        else if (index === 5) editor.undo()
                         else if (index === 6) editor.redo()
                         else page.insert(["[[","**","*","## ","- [ ] ","","","- ","> "][index],
                                          ["]]","**","*","","","","","",""][index])
                     }
                 }
+            }
+        }
+    }
+    FileDialogs.FileDialog {
+        id: picker
+        title: "Прикрепить изображение"
+        nameFilters: ["Изображения (*.jpg *.jpeg *.png *.webp)"]
+        onAccepted: {
+            const tag = Notes.attach(selectedFile,page.currentPath)
+            if (tag) {
+                editor.insert(editor.cursorPosition,"\n\n"+tag+"\n\n")
+                page.flushNote()
             }
         }
     }

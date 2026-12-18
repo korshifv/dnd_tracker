@@ -12,7 +12,10 @@ Item {
     readonly property var heroes: files.filter(x => x.kind === "hero")
     readonly property var owners: [{id:"party",title:"Общий сундук"}].concat(heroes)
     readonly property var all: files.concat(library)
-    readonly property var labels: ({rule:"Правила",beast:"Бестиарий",item:"Предметы",spell:"Заклинания",note:"Заметки",hero:"Персонажи"})
+    readonly property var searchIndex: all.concat(state.inventory.map(x => Object.assign({},x,{
+        kind:"owned",category:(D.unique(owners,x.owner) || {}).title,edition:"× " + x.qty
+    })))
+    readonly property var labels: ({owned:"Вещи",rule:"Правила",beast:"Бестиарий",item:"Предметы",spell:"Заклинания",note:"Заметки",hero:"Персонажи"})
     readonly property var kinds: ["rule","beast","item","spell"]
     readonly property var editions: ["Домашнее","2014","2024"]
     property bool ready: false
@@ -42,9 +45,10 @@ Item {
         return true
     }
 
-    function sync() {
+    function sync(heroesOnly) {
         const base = D.copy(state)
-        const docs = [].concat(Array.from(Notes.documents()),Array.from(Characters.documents()))
+        const notes = heroesOnly ? files.filter(x => x.kind === "note") : Array.from(Notes.documents())
+        const docs = notes.concat(Array.from(Characters.documents()))
         const result = D.reconcile(base,docs,() => Vault.newId())
         if (JSON.stringify(result.state.refs) !== JSON.stringify(state.refs)) {
             if (!save(result.state)) return
@@ -119,7 +123,7 @@ Item {
     }
     Connections {
         target: Characters
-        function onModelReset() { if (root.ready) root.sync() }
-        function onRowsRemoved() { if (root.ready) root.sync() }
+        function onModelReset() { if (root.ready) root.sync(true) }
+        function onRowsRemoved() { if (root.ready) root.sync(true) }
     }
 }

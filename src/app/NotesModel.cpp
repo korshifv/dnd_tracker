@@ -1,3 +1,5 @@
+#include <QBuffer>
+#include <QImageReader>
 #include <QDateTime>
 #include <QUuid>
 #include "NotesModel.h"
@@ -223,6 +225,7 @@ void NotesModel::scanDirectory(const QString &absoluteDir, const QString &relati
                                int depth, QVector<Entry> &target) const {
     QDir dir(absoluteDir);
     for (const QFileInfo &folder : dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name)) {
+        if (folder.fileName() == ".assets") continue;
         const QString rel = relativeDir.isEmpty() ? folder.fileName() : relativeDir + "/" + folder.fileName();
         target.push_back({folder.fileName(), rel, true, depth});
         scanDirectory(folder.absoluteFilePath(), rel, depth + 1, target);
@@ -259,4 +262,38 @@ bool NotesModel::capture(const QString &body) {
     if (!saveText(name,body)) return false;
     refresh();
     return true;
+}
+
+QUrl NotesModel::mediaBase() const {
+    return QUrl::fromLocalFile(Storage::notesDir() + "/");
+}
+
+QString NotesModel::attach(const QUrl &url, const QString &note) {
+    if (note.isEmpty() || !QFileInfo(absolutePath(note)).isFile()) return {};
+    const auto source = url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded);
+    QFile file(source);
+    if (!file.open(QFile::ReadOnly)) {
+        emit operationFailed(tr("Изображение недоступно"));
+        return {};
+    }
+    const int limit = 16 * 1024 * 1024;
+    const auto bytes = file.read(limit + 1);
+    QBuffer buffer;
+    buffer.setData(bytes);
+    buffer.open(QIODevice::ReadOnly);
+    const auto type = QImageReader::imageFormat(&buffer).toLower();
+    if (bytes.size() > limit || file.error() != QFileDevice::NoError ||
+        (type != "png" && type != "jpeg" && type != "webp")) {
+        emit operationFailed(tr("Нужен PNG, JPEG или WebP до 16 МБ"));
+        return {};
+    }
+    const auto dir = Storage::notesDir() + "/.assets";
+    const auto name = QUuid::createUuid().toString(QUuid::WithoutBraces) + "." + QString::fromLatin1(type);
+    const auto dest = dir + "/" + name;
+    QSaveFile out(dest);
+    if (!QDir().mkpath(dir) || !out.open(QFile::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit()) {
+        emit operationFailed(tr("Не удалось сохранить изображение"));
+        return {};
+    }
+    return "![Фото](" + QFileInfo(absolutePath(note)).dir().relativeFilePath(dest) + ")";
 }

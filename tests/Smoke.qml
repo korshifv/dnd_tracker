@@ -34,6 +34,9 @@ Main {
         inventory.select(hero.id)
         const item = {id:"test-item",title:"Test",owner:hero.id,kind:"item",qty:1,left:0,max:0,weight:0.5}
         if (!campaign.putItem(item) || inventory.weight !== 0.5) return "inventory"
+        if (!campaign.searchIndex.some(x => x.kind === "owned" && x.title === "Test")) return "search"
+        if (!campaign.putItem(Object.assign({},item,{owner:"party"})) || inventory.weight !== 0) return "transfer"
+        if (!campaign.putRecord({id:"home",kind:"rule",title:"Home",edition:"2024",body:"[[Test]]"})) return "record"
         showCharacter(hero.filePath)
         if (contentStack.depth !== 2) return "sheet"
         return "ok"

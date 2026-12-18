@@ -75,3 +75,35 @@ bool CampaignStore::write(const QString &json) {
     previous = bytes;
     return true;
 }
+
+QString CampaignStore::readCollection(const QUrl &url) {
+    QFile f(url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded));
+    if (f.open(QIODevice::ReadOnly)) {
+        const int limit = 8 * 1024 * 1024;
+        const auto bytes = f.read(limit+1);
+        if (f.error() == QFileDevice::NoError && !bytes.isEmpty() && bytes.size() <= limit)
+            return QString::fromUtf8(bytes);
+    }
+    emit operationFailed(tr("Нужен непустой JSON до 8 МБ"));
+    return {};
+}
+
+bool CampaignStore::exportCollection(const QUrl &url, const QString &json) {
+    const auto bytes = json.toUtf8();
+    if (url.isLocalFile()) {
+        const auto fileName = url.toLocalFile();
+        const auto relative = QDir(Storage::appDataDir()).relativeFilePath(fileName);
+        if (!relative.startsWith("../") && !QDir::isAbsolutePath(relative)) {
+            emit operationFailed(tr("Выберите папку вне рабочих данных трекера"));
+            return false;
+        }
+        if (replaceFile(fileName,bytes)) return true;
+    } else if (url.scheme() == "content") {
+        // Android's document picker provides a single writable URI, without rename access.
+        QFile target(url.toString(QUrl::FullyEncoded));
+        if (target.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+            target.write(bytes) == bytes.size() && target.flush()) return true;
+    }
+    emit operationFailed(tr("Не удалось экспортировать сборник"));
+    return false;
+}

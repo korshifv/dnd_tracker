@@ -4,6 +4,7 @@
 #include <QAbstractListModel>
 #include <QVariantList>
 #include <QVector>
+#include <QUrl>
 
 class NotesModel : public QAbstractListModel {
     Q_OBJECT
@@ -23,6 +24,8 @@ public:
     Q_INVOKABLE QVariant loadText(const QString &relativePath);
     Q_INVOKABLE bool saveText(const QString &relativePath, const QString &text);
     Q_INVOKABLE bool capture(const QString &body);
+    Q_INVOKABLE QString attach(const QUrl &url, const QString &note);
+    Q_INVOKABLE QUrl mediaBase() const;
     Q_INVOKABLE bool createNote(const QString &parentPath, const QString &name);
     Q_INVOKABLE bool createFolder(const QString &parentPath, const QString &name);
     Q_INVOKABLE bool renameAt(int row, const QString &newName);

@@ -142,11 +142,40 @@ function targets(rows, token) {
     return rows.filter(x => x.title.toLowerCase() === name)
 }
 
+// Pin unambiguous human links on save. Keep unrelated Markdown and unresolved tokens intact.
+function pin(rows, text, previous) {
+    const aliases = {}
+    String(previous || "").replace(/\[\[([^\]\n]+)\]\]/g,function(all,token) {
+        const parts = token.split("|@")
+        if (parts.length === 2) {
+            const key = "@"+parts[0]
+            aliases[key] = aliases[key] === undefined || aliases[key] === parts[1] ? parts[1] : ""
+        }
+        return all
+    })
+    return String(text || "").replace(/\[\[([^\]\n]+)\]\]/g,function(all,token) {
+        if (token.indexOf("|@") >= 0) return all
+        const bound = aliases["@"+token]
+        if (bound) return "[[" + token + "|@" + bound + "]]"
+        const found = targets(rows,token)
+        return found.length === 1 ? tag(found[0]) : all
+    })
+}
+function readable(rows, text) {
+    return String(text || "").replace(/\[\[([^\]\n]+)\]\]/g,function(all,token) {
+        if (token.indexOf("|@") < 0) return all
+        const found = targets(rows,token)
+        if (found.length !== 1 || targets(rows,found[0].title).length !== 1) return all
+        return "[[" + found[0].title + "]]"
+    })
+}
+
 function render(rows, text) {
     return String(text || "").replace(/\[\[([^\]\n]+)\]\]/g, function(all,token) {
         const found = targets(rows,token)
         const label = found.length === 1 ? found[0].title : token.split("|@")[0]
-        return "[" + label.replace(/[\[\]\\]/g," ") + "](wiki:" + encodeURIComponent(token) + ")"
+        const safe = label.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+        return '<a href="wiki:' + encodeURIComponent(token) + '" style="color: #89dceb;">' + safe + '</a>'
     })
 }
 
@@ -169,4 +198,63 @@ function search(rows, query) {
                           r.skills,r.action,r.traits,r.recovery,r.slot].join(" ").toLowerCase()
         return words.every(w => haystack.indexOf(w) >= 0)
     })
+}
+
+// A suggested conversion only. Never mark the original export as consumed.
+function equipment(details) {
+    const lines = String(details.equipment || "").split(/\r?\n/)
+    for (const section of (details.sections || [])) {
+        if (section.key === "items" || (!section.key && section.title === "Предметы"))
+            lines.push(...String(section.body || "").split(/\r?\n/))
+    }
+    const result = []
+    for (let raw of lines) {
+        raw = raw.trim().replace(/^[-•*]\s+/,"")
+        if (!raw) continue
+        const first = /^(\d{1,4})\s+(.+)$/.exec(raw)
+        const last = /^(.+?)\s+(\d{1,4})\s*шт\.?$/i.exec(raw)
+        const qty = first ? +first[1] : last ? +last[2] : 1
+        const title = first ? first[2] : last ? last[1] : raw
+        result.push({title:title,qty:qty || 1,raw:raw})
+    }
+    return result
+}
+
+function display(rows, text, width) {
+    // Keep imported cards offline. Only embedded copies from the local media folder are displayed.
+    const local = String(text || "").replace(/<img\b[^>]*>/gi,"")
+        .replace(/!\[([^\]\n]*)\]\((?!((?:\.\.\/)*\.assets\/[a-f0-9-]+\.(?:png|jpeg|webp)\)))[^)\n]*\)/gi,"$1")
+    return render(rows,local).replace(/!\[[^\]\n]*\]\((?:\.\.\/)*\.assets\/([a-f0-9-]+\.(?:png|jpeg|webp))\)/gi,
+        function(all, file) {
+            return '<img src=".assets/' + file + '" width="' + Math.max(40,Math.floor(width)) + '" />'
+        })
+}
+
+// Import is additive. IDs in an existing campaign never change meaning.
+function collection(raw, existing) {
+    const parsed = JSON.parse(raw)
+    if (!parsed || parsed.format !== "dnd-tracker-catalog-1" ||
+            !Array.isArray(parsed.records) || !parsed.records.length || parsed.records.length > 5000)
+        throw new Error("Ожидается сборник трекера с 1–5000 записями")
+    const known = {}
+    for (const row of existing) known[row.id] = true
+    const accepted = []
+    let skipped = 0
+    for (const r of parsed.records) {
+        if (!r || typeof r.id !== "string" || !/^[a-zA-Z0-9-]+$/.test(r.id) ||
+            typeof r.title !== "string" || checkRecord(r) ||
+            ["Домашнее","2014","2024"].indexOf(r.edition) < 0)
+            throw new Error("Некорректная запись в сборнике")
+        if (known[r.id]) { ++skipped; continue }
+        const item = {id:r.id,kind:r.kind,edition:r.edition,title:r.title.trim()}
+        for (const key of ["body","source","category","env","speed","action","stats","traits","skills","size","cr","recovery"]) {
+            if (r[key] !== undefined && typeof r[key] !== "string") throw new Error("Неверное поле " + key)
+            if (r[key] !== undefined) item[key] = r[key]
+        }
+        if (r.kind === "beast") Object.assign(item,{hp:r.hp,ac:r.ac,bonus:r.bonus,hit:r.hit,dice:String(r.dice)})
+        if (r.kind === "item") Object.assign(item,{weight:r.weight,max:r.max,bag:r.bag === true})
+        known[r.id] = true
+        accepted.push(item)
+    }
+    return {accepted:accepted,skipped:skipped}
 }

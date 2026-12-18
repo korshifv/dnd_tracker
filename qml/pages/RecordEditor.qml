@@ -22,7 +22,7 @@ Panel {
         category.text = r.category || ""
         source.text = r.source || "Моя кампания"
         edition.currentIndex = Math.max(0,desk.editions.indexOf(r.edition))
-        desc.text = r.body || ""
+        desc.text = D.readable(desk.all,r.body)
         hp.text = String(r.hp || 10)
         ac.text = String(r.ac === undefined ? 10 : r.ac)
         bonus.text = String(r.bonus || 0)
@@ -44,7 +44,7 @@ Panel {
         open()
     }
     function submit() {
-        let r = {id:recordId || Vault.newId(),kind:kind,title:nameBox.text.trim(),body:desc.text,
+        let r = {id:recordId || Vault.newId(),kind:kind,title:nameBox.text.trim(),body:D.pin(desk.all,desc.text),
                  source:source.text.trim(),edition:edition.currentText,category:category.text.trim()}
         if (beast) Object.assign(r,{hp:Number(hp.text),ac:Number(ac.text),bonus:Number(bonus.text),
             cr:cr.text.trim(),env:habitat.text.trim(),size:sizeBox.text.trim(),speed:speed.text,

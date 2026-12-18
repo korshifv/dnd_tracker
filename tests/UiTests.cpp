@@ -9,6 +9,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QSettings>
+#include <QImage>
 #include <utility>
 #include <QtTest>
 
@@ -34,9 +35,24 @@ private slots:
         NotesModel notes;
         QVERIFY(notes.createNote("","Entry"));
         QVERIFY(notes.saveText("Entry.md","[[Test]]"));
+        QTemporaryDir outside;
+        QVERIFY(outside.isValid());
+        QImage thumbnail(20,20,QImage::Format_RGB32);
+        thumbnail.fill(Qt::green);
+        const auto src = outside.filePath("thumbnail.png");
+        QVERIFY(thumbnail.save(src));
+        const auto link = notes.attach(QUrl::fromLocalFile(src),"Entry.md");
+        QVERIFY(link.startsWith("!["));
+        QVERIFY(link.contains(".assets/"));
+        QCOMPARE(notes.documents().size(),1);
         InitiativeModel combat;
         AppController controller(&characters,&combat,&notes);
         CampaignStore vault;
+        const auto pack = QUrl::fromLocalFile(outside.filePath("pack.json"));
+        const auto fixture = QStringLiteral(R"({"format":"dnd-tracker-catalog-1","records":[]})");
+        QVERIFY(vault.exportCollection(pack,fixture));
+        QCOMPARE(vault.readCollection(pack),fixture);
+        QVERIFY(!vault.exportCollection(QUrl::fromLocalFile(hero.fileName()),fixture));
         QStringList errors;
         QQmlApplicationEngine engine;
         const auto dir = QDir::current();

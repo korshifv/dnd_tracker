@@ -336,7 +336,7 @@ QVariantMap SheetCodec::fields(const CharacterDocument &document) {
         if (body.trimmed().isEmpty()) continue;
         QString label = text.value(key).toObject().value("customLabel").toString();
         if (label.isEmpty()) label = key == "items" ? "Предметы" : "Заметки " + key.mid(6);
-        sections.append(QVariantMap{{"title", label}, {"body", body}});
+        sections.append(QVariantMap{{"key", key}, {"title", label}, {"body", body}});
     }
     out["sections"] = sections;
     out["classic"] = classicFields(data);

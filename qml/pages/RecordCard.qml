@@ -128,7 +128,8 @@ Panel {
     Label { id: result; visible: !!text; Layout.fillWidth: true; color: Theme.yellow; wrapMode: Text.Wrap; font.bold: true }
     Text {
         Layout.fillWidth: true
-        text: D.render(sheet.desk.all,sheet.record.body)
+        baseUrl: Notes.mediaBase()
+        text: D.display(sheet.desk.all,sheet.record.body,width-8)
         textFormat: Text.MarkdownText
         wrapMode: Text.Wrap
         color: Theme.text
