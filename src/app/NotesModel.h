@@ -17,7 +17,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     Q_INVOKABLE void refresh();
-    Q_INVOKABLE QString loadText(const QString &relativePath) const;
+    Q_INVOKABLE QVariant loadText(const QString &relativePath);
     Q_INVOKABLE bool saveText(const QString &relativePath, const QString &text);
     Q_INVOKABLE bool createNote(const QString &parentPath, const QString &name);
     Q_INVOKABLE bool createFolder(const QString &parentPath, const QString &name);
@@ -27,6 +27,7 @@ public:
     Q_INVOKABLE QString pathByTitle(const QString &title) const;
 
 signals:
+    void pathChanged(const QString &from, const QString &to);
     void operationFailed(const QString &message);
 
 private:

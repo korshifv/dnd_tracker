@@ -185,7 +185,7 @@ Item {
                                 from: -999
                                 to: 9999
                                 value: hp
-                                onValueChanged: if (value !== hp) Initiative.setHp(index, value)
+                                onValueModified: if (value !== hp) Initiative.setHp(index, value)
                             }
                         }
 
@@ -198,7 +198,7 @@ Item {
                                 from: 0
                                 to: 99
                                 value: armorClass
-                                onValueChanged: if (value !== armorClass) Initiative.setArmorClass(index, value)
+                                onValueModified: if (value !== armorClass) Initiative.setArmorClass(index, value)
                             }
                         }
 
@@ -211,7 +211,7 @@ Item {
                                 from: -20
                                 to: 99
                                 value: initiative
-                                onValueChanged: if (value !== initiative) Initiative.setInitiative(index, value)
+                                onValueModified: if (value !== initiative) Initiative.setInitiative(index, value)
                             }
                         }
 
@@ -325,7 +325,7 @@ Item {
                                 from: -999
                                 to: 9999
                                 value: hp
-                                onValueChanged: if (value !== hp) Initiative.setHp(index, value)
+                                onValueModified: if (value !== hp) Initiative.setHp(index, value)
                             }
                         }
                         ColumnLayout {
@@ -337,7 +337,7 @@ Item {
                                 from: 0
                                 to: 99
                                 value: armorClass
-                                onValueChanged: if (value !== armorClass) Initiative.setArmorClass(index, value)
+                                onValueModified: if (value !== armorClass) Initiative.setArmorClass(index, value)
                             }
                         }
                         ColumnLayout {
@@ -349,7 +349,7 @@ Item {
                                 from: -20
                                 to: 99
                                 value: initiative
-                                onValueChanged: if (value !== initiative) Initiative.setInitiative(index, value)
+                                onValueModified: if (value !== initiative) Initiative.setInitiative(index, value)
                             }
                         }
                         ColumnLayout {

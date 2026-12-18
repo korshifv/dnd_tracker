@@ -46,6 +46,7 @@ Item {
         spellAbility = details.spellAbility || "int"
         passivePerceptionOverride = details.passivePerceptionOverride === undefined
                 ? -1 : Number(details.passivePerceptionOverride)
+        loadedValues = clone(snapshot())
     }
 
     function statScore(code) {
@@ -143,7 +144,27 @@ Item {
         spellTexts = copy
     }
 
-    function save() {
+    property var loadedValues: ({})
+
+    function writeChanges(values) {
+        if (!details.filePath) return false
+        const edits = {}
+        for (const key of Object.keys(values)) {
+            if (JSON.stringify(values[key]) !== JSON.stringify(loadedValues[key]))
+                edits[key] = values[key]
+        }
+        if (Object.keys(edits).length === 0) return true
+        if (!App.saveCharacterBasics(filePath, edits)) return false
+        // New rows receive stable IDs on disk. Keep them for the next edit.
+        if (edits.weapons !== undefined) {
+            weapons = clone(App.characterDetails(filePath).weapons || [])
+            values.weapons = weapons
+        }
+        loadedValues = clone(values)
+        return true
+    }
+
+    function snapshot() {
         const values = {
             name: nameField.text,
             playerName: playerField.text,
@@ -187,7 +208,12 @@ Item {
             expendedSlots: page.expendedSlots,
             spellTexts: page.spellTexts
         }
-        if (App.saveCharacterBasics(filePath, values)) {
+        return values
+    }
+
+    function save() {
+        forceActiveFocus()
+        if (writeChanges(snapshot())) {
             saveState.text = "Сохранено ✓"
             saveFlash.restart()
             return true
@@ -216,10 +242,10 @@ Item {
                 spacing: 8
 
                 AppButton {
-                    text: "← Назад"
+                    text: page.width < 500 ? "←" : "← Назад"
+                    Accessible.name: "Назад"
                     onClicked: {
-                        page.save()
-                        page.backRequested()
+                        if (page.save()) page.backRequested()
                     }
                 }
                 Label {
@@ -232,7 +258,7 @@ Item {
                 }
                 Label {
                     id: saveState
-                    visible: opacity > 0
+                    visible: opacity > 0 && page.width >= 620
                     color: saveState.text.indexOf("Ошибка") === 0 ? Theme.danger : Theme.success
                     opacity: 0
                 }
@@ -658,10 +684,6 @@ Item {
                                     from: 0
                                     to: 99
                                     value: page.passivePerception()
-                                    onValueChanged: {
-                                        if (activeFocus && value !== page.passivePerceptionOverride)
-                                            page.passivePerceptionOverride = value
-                                    }
                                     onValueModified: page.passivePerceptionOverride = value
                                 }
                                 AppButton {
@@ -669,7 +691,6 @@ Item {
                                     visible: page.passivePerceptionOverride >= 0
                                     onClicked: {
                                         page.passivePerceptionOverride = -1
-                                        passivePerceptionSpin.value = page.computedPassivePerception()
                                     }
                                 }
                             }
@@ -796,6 +817,36 @@ Item {
                             anchors.margins: 12
                             Label { text: "СНАРЯЖЕНИЕ"; color: Theme.textMuted }
                             AppTextArea { id: equipmentEdit; Layout.fillWidth: true; Layout.fillHeight: true; text: page.details.equipment || "" }
+                        }
+                    }
+
+                    Repeater {
+                        model: page.details.sections || []
+                        delegate: Surface {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 16
+                            Layout.rightMargin: 16
+                            implicitHeight: noteColumn.implicitHeight + 24
+                            ColumnLayout {
+                                id: noteColumn
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                Label {
+                                    text: modelData.title + " · LSS"
+                                    textFormat: Text.PlainText
+                                    color: Theme.accentStrong
+                                }
+                                TextEdit {
+                                    Layout.fillWidth: true
+                                    readOnly: true
+                                    selectByMouse: true
+                                    wrapMode: TextEdit.Wrap
+                                    textFormat: TextEdit.PlainText
+                                    color: Theme.text
+                                    text: modelData.body
+                                }
+                            }
                         }
                     }
 
@@ -1028,6 +1079,7 @@ Item {
 
     Dialog {
         id: weaponDialog
+        width: Math.min(464, page.width - 24)
         property int editIndex: -1
         property bool creating: false
         title: creating ? "Новое оружие" : "Редактирование оружия"
@@ -1060,7 +1112,6 @@ Item {
         }
 
         contentItem: ColumnLayout {
-            implicitWidth: Math.min(440, Math.max(300, page.width - 40))
             spacing: 10
 
             LabeledField { id: weaponName; Layout.fillWidth: true; label: "НАЗВАНИЕ" }
@@ -1109,7 +1160,8 @@ Item {
             }
             let copy = page.clone(page.weapons)
             if (creating) copy.push(weapon)
-            else if (editIndex >= 0 && editIndex < copy.length) copy[editIndex] = weapon
+            else if (editIndex >= 0 && editIndex < copy.length)
+                copy[editIndex] = Object.assign({}, copy[editIndex], weapon)
             page.weapons = copy
         }
     }

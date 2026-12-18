@@ -66,7 +66,16 @@ ApplicationWindow {
     property int section: 0
     readonly property bool compact: width < 760
 
+    onClosing: function(event) {
+        if (!notesPage.flushNote() || (contentStack.depth > 1 && !contentStack.currentItem.save()))
+            event.accepted = false
+    }
+
     function showCharacter(path) {
+        if (!App.characterDetails(path).filePath) {
+            loadError.open()
+            return
+        }
         contentStack.push(characterSheetComponent, { filePath: path })
     }
 
@@ -109,6 +118,7 @@ ApplicationWindow {
                         text: modelData.text
                         primary: window.section === modelData.index
                         onClicked: {
+                            if (!notesPage.flushNote() || (contentStack.depth > 1 && !contentStack.currentItem.save())) return
                             window.section = modelData.index
                             while (contentStack.depth > 1) contentStack.pop()
                         }
@@ -137,7 +147,7 @@ ApplicationWindow {
                     currentIndex: window.section
                     InitiativePage { onOpenCharacter: path => window.showCharacter(path) }
                     CharactersPage { onOpenCharacter: path => window.showCharacter(path) }
-                    NotesPage { onOpenCharacter: path => window.showCharacter(path) }
+                    NotesPage { id: notesPage; onOpenCharacter: path => window.showCharacter(path) }
                 }
             }
         }
@@ -162,6 +172,14 @@ ApplicationWindow {
     Component {
         id: characterSheetComponent
         CharacterSheetHost { onBackRequested: contentStack.pop() }
+    }
+
+    Dialog {
+        id: loadError
+        title: "Не удалось открыть персонажа"
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Ok
+        modal: true
     }
 
     Popup {

@@ -12,8 +12,12 @@ bool CharacterDocument::load(const QString &filePath) {
     if (!file.open(QIODevice::ReadOnly))
         return false;
 
+    return loadBytes(file.readAll(), filePath);
+}
+
+bool CharacterDocument::loadBytes(const QByteArray &bytes, const QString &filePath) {
     QJsonParseError rootError;
-    const QJsonDocument rootDocument = QJsonDocument::fromJson(file.readAll(), &rootError);
+    const QJsonDocument rootDocument = QJsonDocument::fromJson(bytes, &rootError);
     if (rootError.error != QJsonParseError::NoError || !rootDocument.isObject())
         return false;
 

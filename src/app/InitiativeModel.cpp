@@ -31,6 +31,10 @@ InitiativeModel::InitiativeModel(QObject *parent)
     m_saveTimer.setInterval(250);
     connect(&m_saveTimer, &QTimer::timeout, this, &InitiativeModel::saveState);
     loadState();
+    if (m_unreadable)
+        QTimer::singleShot(0, this, [this]() {
+            emit operationFailed(tr("Не удалось загрузить бой. Перед новой записью сохранится копия."));
+        });
 }
 
 int InitiativeModel::rowCount(const QModelIndex &parent) const {
@@ -139,11 +143,13 @@ void InitiativeModel::removeAt(int row) {
         return;
 
     const bool removedCurrent = m_items.at(row).id == m_currentTurnId;
+    // Resolve the successor while the active ID is still in the order.
+    if (removedCurrent && m_items.size() > 1) nextTurn();
     beginRemoveRows(QModelIndex(), row, row);
     m_items.removeAt(row);
     endRemoveRows();
 
-    if (removedCurrent) {
+    if (removedCurrent && m_items.isEmpty()) {
         m_currentTurnId.clear();
         emit currentTurnChanged();
     }
@@ -162,25 +168,11 @@ void InitiativeModel::setName(int row, const QString &name) {
 }
 
 void InitiativeModel::setHp(int row, int value) {
-    if (row < 0 || row >= m_items.size())
-        return;
-    if (m_items[row].hp == value)
-        return;
-    m_items[row].hp = value;
-    syncHpToCharacter(m_items[row]);
-    emitRowChanged(row, {HpRole});
-    scheduleSave();
+    editVitals(row, Edit::SetHp, value);
 }
 
 void InitiativeModel::setArmorClass(int row, int value) {
-    if (row < 0 || row >= m_items.size())
-        return;
-    if (m_items[row].armorClass == value)
-        return;
-    m_items[row].armorClass = value;
-    syncArmorClassToCharacter(m_items[row]);
-    emitRowChanged(row, {ArmorClassRole});
-    scheduleSave();
+    editVitals(row, Edit::SetArmor, value);
 }
 
 void InitiativeModel::setInitiative(int row, int value) {
@@ -216,21 +208,11 @@ void InitiativeModel::setAvatarColor(int row, const QString &color) {
 }
 
 void InitiativeModel::applyDamage(int row, int amount) {
-    if (row < 0 || row >= m_items.size() || amount < 0)
-        return;
-    m_items[row].hp -= amount;
-    syncHpToCharacter(m_items[row]);
-    emitRowChanged(row, {HpRole});
-    scheduleSave();
+    if (amount > 0) editVitals(row, Edit::Damage, amount);
 }
 
 void InitiativeModel::applyHeal(int row, int amount) {
-    if (row < 0 || row >= m_items.size() || amount < 0)
-        return;
-    m_items[row].hp += amount;
-    syncHpToCharacter(m_items[row]);
-    emitRowChanged(row, {HpRole});
-    scheduleSave();
+    if (amount > 0) editVitals(row, Edit::Heal, amount);
 }
 
 void InitiativeModel::sortByInitiative() {
@@ -321,10 +303,21 @@ void InitiativeModel::flush() {
 }
 
 void InitiativeModel::scheduleSave() {
+    m_dirty = true;
     m_saveTimer.start();
 }
 
 void InitiativeModel::saveState() {
+    if (!m_dirty) return;
+    if (m_unreadable && QFileInfo::exists(Storage::stateFilePath())) {
+        const QString path = Storage::stateFilePath();
+        const QString backup = path + "." + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".bak";
+        if (!QFile::copy(path, backup)) {
+            emit operationFailed(tr("Исходный файл боя не удалось скопировать. Запись отменена."));
+            return;
+        }
+    }
+    m_unreadable = false;
     QJsonObject root;
     root["version"] = 2;
     root["round"] = m_round;
@@ -353,19 +346,27 @@ void InitiativeModel::saveState() {
     }
 
     file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    if (!file.commit())
+    if (!file.commit()) {
         emit operationFailed(tr("Не удалось атомарно записать состояние инициативы"));
+        return;
+    }
+    m_dirty = false;
 }
 
 void InitiativeModel::loadState() {
     QFile file(Storage::stateFilePath());
-    if (!file.open(QIODevice::ReadOnly))
+    if (!file.open(QIODevice::ReadOnly)) {
+        m_unreadable = file.exists();
         return;
+    }
 
     QJsonParseError error;
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
-    if (error.error != QJsonParseError::NoError || !document.isObject()) {
-        emit operationFailed(tr("Файл состояния инициативы повреждён; он не был загружен"));
+    const auto state = document.object();
+    const int version = state.value("version").toInt();
+    if (error.error != QJsonParseError::NoError || !document.isObject() ||
+        version > 2 || !state.value(version == 2 ? "combatants" : "columns").isArray()) {
+        m_unreadable = true;
         return;
     }
 
@@ -398,6 +399,11 @@ bool InitiativeModel::loadV2(const QJsonObject &root) {
         item.initiative = obj.value("initiative").toInt();
         item.status = obj.value("status").toString();
         item.filePath = resolveCharacterRef(obj.value("characterRef").toString());
+        CharacterDocument linked;
+        if (!item.filePath.isEmpty() && linked.load(item.filePath)) {
+            item.hp = linked.getHp();
+            item.armorClass = linked.getArmorClass();
+        }
         item.group = obj.value("group").toString(tr("Основная группа"));
         item.avatarColor = obj.value("avatarColor").toString();
         if (item.avatarColor.isEmpty())
@@ -513,30 +519,58 @@ QString InitiativeModel::resolveCharacterRef(const QString &ref) const {
     return QFileInfo::exists(byName) ? byName : QString();
 }
 
-void InitiativeModel::syncHpToCharacter(const Combatant &item) {
-    if (item.filePath.isEmpty())
-        return;
-
-    CharacterDocument document;
-    if (!document.load(item.filePath))
-        return;
-
-    document.setHp(item.hp);
-    if (!document.save())
-        emit operationFailed(tr("HP изменён в бою, но файл персонажа не удалось сохранить"));
+void InitiativeModel::refreshCharacter(const QString &path) {
+    if (path.isEmpty()) return;
+    CharacterDocument doc;
+    if (!doc.load(path)) return;
+    for (int i = 0; i < m_items.size(); ++i) {
+        auto &item = m_items[i];
+        if (item.filePath != path) continue;
+        item.hp = doc.getHp();
+        item.armorClass = doc.getArmorClass();
+        emitRowChanged(i, {HpRole, ArmorClassRole});
+        scheduleSave();
+    }
 }
 
-void InitiativeModel::syncArmorClassToCharacter(const Combatant &item) {
-    if (item.filePath.isEmpty())
+void InitiativeModel::editVitals(int row, Edit edit, int value) {
+    if (row < 0 || row >= m_items.size()) return;
+    auto &item = m_items[row];
+    const QString path = item.filePath;
+    if (path.isEmpty()) {
+        if (edit == Edit::SetArmor) item.armorClass = value;
+        else if (edit == Edit::SetHp) item.hp = value;
+        else item.hp += edit == Edit::Damage ? -value : value;
+        emitRowChanged(row, {HpRole, ArmorClassRole});
+        scheduleSave();
         return;
+    }
 
-    CharacterDocument document;
-    if (!document.load(item.filePath))
+    CharacterDocument doc;
+    if (!doc.load(path)) {
+        emit operationFailed(tr("Не удалось открыть связанный лист. Изменения отменены."));
+        emitRowChanged(row, {HpRole, ArmorClassRole});
         return;
-
-    document.setArmorClass(item.armorClass);
-    if (!document.save())
-        emit operationFailed(tr("КД изменён в бою, но файл персонажа не удалось сохранить"));
+    }
+    if (edit == Edit::SetArmor) doc.setArmorClass(value);
+    if (edit == Edit::SetHp) doc.setHp(value);
+    if (edit == Edit::Damage) {
+        const int absorbed = qMin(value, qMax(0, doc.getHpTemp()));
+        if (absorbed) doc.setHpTemp(doc.getHpTemp() - absorbed);
+        doc.setHp(qMax(0, doc.getHp() - (value - absorbed)));
+    }
+    if (edit == Edit::Heal) {
+        const int cap = doc.getHpMax();
+        const int healed = doc.getHp() + value;
+        doc.setHp(cap > 0 ? qMax(doc.getHp(), qMin(cap, healed)) : healed);
+    }
+    if (!doc.save()) {
+        emit operationFailed(tr("Не удалось изменить файл персонажа"));
+        emitRowChanged(row, {HpRole, ArmorClassRole});
+        return;
+    }
+    refreshCharacter(path);
+    emit characterUpdated();
 }
 
 int InitiativeModel::indexOfId(const QString &id) const {

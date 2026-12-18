@@ -40,11 +40,15 @@ void NotesModel::refresh() {
     endResetModel();
 }
 
-QString NotesModel::loadText(const QString &relativePath) const {
+QVariant NotesModel::loadText(const QString &relativePath) {
     if (relativePath.isEmpty()) return {};
     QFile file(absolutePath(relativePath));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
-    return QString::fromUtf8(file.readAll());
+    if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const auto bytes = file.readAll();
+        if (file.error() == QFileDevice::NoError) return QString::fromUtf8(bytes);
+    }
+    emit operationFailed(tr("Не удалось прочитать заметку"));
+    return {};
 }
 
 bool NotesModel::saveText(const QString &relativePath, const QString &text) {
@@ -121,6 +125,7 @@ bool NotesModel::renameAt(int row, const QString &newName) {
         emit operationFailed(tr("Не удалось переименовать"));
         return false;
     }
+    emit pathChanged(entry.relativePath, QDir(Storage::notesDir()).relativeFilePath(newPath));
     refresh();
     return true;
 }
@@ -159,6 +164,7 @@ bool NotesModel::moveAt(int row, const QString &targetFolder) {
         return false;
     }
 
+    emit pathChanged(entry.relativePath, QDir(Storage::notesDir()).relativeFilePath(destination));
     refresh();
     return true;
 }
