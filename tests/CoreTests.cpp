@@ -167,8 +167,10 @@ void CoreTests::sheetRoundTrip() {
     QCOMPARE(texts.at(1).toString(),QString("First\nSecond"));
     const auto spent = values.value("expendedSlots").toList();
     QCOMPARE(spent.size(),10);
-    QCOMPARE(spent.at(1).toList(),QVariantList({true,false}));
-    QCOMPARE(spent.at(2).toList(),QVariantList({true}));
+    const QVariantList firstLevel{QVariant(true), QVariant(false)};
+    const QVariantList secondLevel{QVariant(true)};
+    QCOMPARE(spent.at(1).toList(),firstLevel);
+    QCOMPARE(spent.at(2).toList(),secondLevel);
     QCOMPARE(SheetCodec::merge(doc,values),original);
 
     auto hpOnly = values;
