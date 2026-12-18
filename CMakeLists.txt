@@ -128,7 +128,17 @@ if(BUILD_TESTING AND NOT ANDROID)
         Qt6::Core
         Qt6::Test
     )
-    add_test(NAME core-regressions COMMAND dnd_tracker_tests)
+    # Keep QtTest output visible on headless Windows runners. Isolate tests
+    # using the process-wide storage directory from the other cases.
+    set_target_properties(dnd_tracker_tests PROPERTIES WIN32_EXECUTABLE FALSE)
+    foreach(scenario IN ITEMS
+        parsesNumericStrings initiativeUsesDexterityModifier
+        lssRoundTripPreservesUnknownData rejectsBrokenNestedLssData
+        sheetRoundTrip linkedCombat)
+        add_test(NAME core-regressions.${scenario} COMMAND dnd_tracker_tests ${scenario} -o -,txt)
+        set_tests_properties(core-regressions.${scenario} PROPERTIES
+            ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
+    endforeach()
 endif()
 
 install(TARGETS dnd_tracker

@@ -214,7 +214,8 @@ void CoreTests::sheetRoundTrip() {
 void CoreTests::linkedCombat() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    qputenv("DND_TRACKER_DATA_DIR",directory.path().toUtf8());
+    QVERIFY(qputenv("DND_TRACKER_DATA_DIR",directory.path().toLocal8Bit()));
+    QCOMPARE(QDir(Storage::appDataDir()),QDir(directory.path()));
     QVERIFY(Storage::ensureDirs());
     const auto path = directory.filePath("characters/a.json");
     CharacterDocument doc;
@@ -262,7 +263,11 @@ void CoreTests::linkedCombat() {
     model.removeAt(1);
     QCOMPARE(model.currentTurnName(),QString("C"));
     model.flush();
-    QCOMPARE(QDir(directory.path()).entryList({"*.bak"},QDir::Files).size(),1);
+    const auto backups = QDir(directory.path()).entryList({"*.bak"},QDir::Files | QDir::Hidden);
+    QCOMPARE(backups.size(),1);
+    QFile backup(directory.filePath(backups.first()));
+    QVERIFY(backup.open(QIODevice::ReadOnly));
+    QCOMPARE(backup.readAll(),corrupt);
 }
 
 QTEST_MAIN(CoreTests)
